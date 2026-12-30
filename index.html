@@ -4,6 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Prestação de Contas — Casa Riviera Santa Cristina 13</title>
+<link rel="icon" type="image/png" href="/imagem/Favicon.png">
+<link rel="apple-touch-icon" href="/imagem/Favicon.png">
+<meta name="description" content="Painel de prestação de contas — Casa Riviera Santa Cristina 13">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Prestação de Contas — Casa Riviera Santa Cristina 13">
+<meta property="og:description" content="Painel de prestação de contas do imóvel de temporada">
+<meta property="og:image" content="https://financeirocasariviera.vercel.app/imagem/Logo.png">
+<meta property="og:url" content="https://financeirocasariviera.vercel.app/">
+<meta name="twitter:card" content="summary">
 <script src="https://cdn.tailwindcss.com"></script>
 <script>
 tailwind.config = { theme: { extend: { colors: {
@@ -39,9 +48,10 @@ tailwind.config = { theme: { extend: { colors: {
   <!-- Cabeçalho -->
   <header class="flex flex-wrap items-end justify-between gap-4">
     <div>
+      <img src="imagem/Logo.png" alt="Casa Riviera Santa Cristina 13" class="h-16 mb-3" onerror="this.style.display='none'">
       <p class="text-xs uppercase tracking-[.2em] text-petroleo/70 font-semibold">HS Visual · Gestão de Imóveis de Temporada</p>
       <h1 class="text-2xl md:text-3xl font-bold text-petroleo">Prestação de Contas</h1>
-      <p class="text-sm text-escuro/70">Casa Riviera Santa Cristina 13 · Exercício 2026</p>
+      <p class="text-sm text-escuro/70">Casa Riviera Santa Cristina 13 · Exercícios 2026–2027</p>
     </div>
     <div class="flex flex-wrap gap-2 no-print">
       <button id="btnRef" class="btn" title="Atualizar dados da planilha">
@@ -91,7 +101,7 @@ tailwind.config = { theme: { extend: { colors: {
   <section id="saldoDestaque" class="hidden rounded-2xl p-6 text-white" style="background:#15171C">
     <p class="text-xs uppercase tracking-widest text-white/60 font-semibold">Saldo em conta hoje</p>
     <p id="aSaldo" class="text-4xl md:text-5xl font-bold tabular-nums mt-2"></p>
-    <p class="text-xs md:text-sm text-white/60 mt-3">Tudo o que entrou menos tudo o que saiu desde o início da planilha (agosto/2026) até hoje, já com a comissão de 6% da HS Visual. Começa do zero, sem saldo anterior.</p>
+    <p class="text-xs md:text-sm text-white/60 mt-3">Tudo o que entrou menos tudo o que saiu desde o início da planilha (agosto/2026) até hoje, já com a comissão de 6% da HS Visual. Começa do zero, sem saldo anterior. Lançamentos com data futura não entram no saldo de hoje.</p>
     <div class="grid grid-cols-2 gap-4 mt-5 pt-5 border-t border-white/15">
       <div><p class="text-xs uppercase tracking-widest text-white/60 font-semibold">Total que entrou</p><p id="aEnt" class="text-lg font-bold tabular-nums mt-1"></p></div>
       <div><p class="text-xs uppercase tracking-widest text-white/60 font-semibold">Total que saiu (com comissão)</p><p id="aSai" class="text-lg font-bold tabular-nums mt-1"></p></div>
@@ -221,6 +231,10 @@ tailwind.config = { theme: { extend: { colors: {
 
 <script>
 const MESES = ["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+const ANO0 = 2026, NM = 24;   // 24 meses: 2026 e 2027
+const nomeMes = i => MESES[i % 12];
+const anoMes = i => ANO0 + Math.floor(i / 12);
+const rotulo = i => nomeMes(i) + " " + anoMes(i);
 const CATS = ["Airbnb","VRBO / Stays","Reserva Direta","Outras Receitas",
   "Energia / Luz (Ceripa)","Água / Gás","Internet / Telecom","Limpeza / Enxoval",
   "Manutenção / Piscina / Jardinagem","Condomínio / IPTU","Taxa de Gestão (HS Visual)","Imprevistos / Outros","Marketing"];
@@ -253,7 +267,7 @@ const st = (msg, err) => { const e=$("status"); e.textContent=msg; e.className="
 
 let sel = 9;
 let apiOk = false, carregando = true, semDados = false;
-let dados = Array.from({length:12}, () => []);
+let dados = Array.from({length:NM}, () => []);
 let charts = {};
 
 function splitLine(l, d) {
@@ -298,8 +312,9 @@ function parseSheet(text, idx) {
   return out;
 }
 function detectMes(name, text) {
-  const n = norm(name + " " + text.slice(0, 400));
-  return MESES.findIndex(m => n.includes(norm(m)));
+  const s = name + " " + text.slice(0, 400), n = norm(s);
+  const i = MESES.findIndex(m => n.includes(norm(m)));
+  return i < 0 ? i : i + (/2027/.test(s) ? 12 : 0);
 }
 
 // ---------- Dados ----------
@@ -316,18 +331,25 @@ async function carregarAPI() {
     if (!r.ok) throw new Error("HTTP " + r.status);
     const j = await r.json();
     if (!Array.isArray(j.lancamentos) || !Array.isArray(j.programados)) throw new Error("formato inesperado");
-    const novos = Array.from({length:12}, () => []);
+    const novos = Array.from({length:NM}, () => []);
     let ignorados = 0;
     for (const l of j.lancamentos) {
-      const idx = idxMes(l.mes), cat = String(l.categoria || "").trim();
-      if (idx < 0 || !CATS.includes(cat)) { ignorados++; continue; }
+      const m0 = idxMes(l.mes), ano = Number(l.ano) || ANO0, cat = String(l.categoria || "").trim();
+      const idx = m0 < 0 ? -1 : m0 + 12 * (ano - ANO0);
+      if (idx < 0 || idx >= NM || !CATS.includes(cat)) { ignorados++; continue; }
       novos[idx].push({ d: parseISO(l.data), mes: idx, cat, desc: String(l.descricao || ""),
                         ent: Number(l.entrada) || 0, sai: Number(l.saida) || 0 });
     }
     PROG = j.programados.filter(p => CATS.includes(String(p.categoria || "").trim()) && Number(p.valor) > 0).map(p => {
-      let i = idxMes(p.previsao), label = String(p.previsao || "Sem data definida");
-      if (i < 0 && !isNaN(Date.parse(p.previsao))) {   // ex.: "Thu Oct 01 2026 00:00:00 GMT-0300"
-        const d = new Date(p.previsao); i = d.getMonth(); label = MESES[i] + " / " + d.getFullYear();
+      let i = -1, label = String(p.previsao || "Sem data definida");
+      const iso = parseISO(p.previsao);
+      if (iso) { i = (iso.getFullYear() - ANO0) * 12 + iso.getMonth(); label = rotulo(i).replace(" ", " / "); }
+      else {
+        const m = idxMes(p.previsao);
+        if (m >= 0) { const y = (String(p.previsao).match(/20\d\d/) || [ANO0])[0]; i = m + 12 * (Number(y) - ANO0); }
+        else if (!isNaN(Date.parse(p.previsao))) {   // ex.: "Thu Oct 01 2026 00:00:00 GMT-0300"
+          const d = new Date(p.previsao); i = (d.getFullYear() - ANO0) * 12 + d.getMonth(); label = rotulo(i).replace(" ", " / ");
+        }
       }
       return { mes: i >= 0 ? i : null, label,
                cat: String(p.categoria || ""), desc: String(p.descricao || ""), valor: Number(p.valor) || 0 };
@@ -428,7 +450,7 @@ function renderBarra() {
   const e = meses.map(k => sum(dados[k],"ent")), s = meses.map(k => sum(withTaxa(dados[k],k),"sai"));
   chart("bar", "bar", {
     type: "bar",
-    data: { labels: meses.map(k => MESES[k].slice(0,3)), datasets: [
+    data: { labels: meses.map(k => nomeMes(k).slice(0,3) + (k >= 12 ? "/" + String(anoMes(k)).slice(2) : "")), datasets: [
       { label: "Entradas", data: e, backgroundColor: "#1E9E6A", borderRadius: 6 },
       { label: "Saídas", data: s, backgroundColor: "#E5584B", borderRadius: 6 },
       { label: "Saldo líquido", data: e.map((v,i) => v - s[i]), backgroundColor: "#15171C", borderRadius: 6 }
@@ -445,8 +467,8 @@ function render() {
   const rows = dados[sel];
   const has = rows.length > 0;
   $("mes").value = sel;
-  $("mesTit").textContent = `${MESES[sel]} de 2026`;
-  document.querySelectorAll(".mesTxt").forEach(el => el.textContent = `${MESES[sel]} de 2026`);
+  $("mesTit").textContent = `${nomeMes(sel)} de ${anoMes(sel)}`;
+  document.querySelectorAll(".mesTxt").forEach(el => el.textContent = `${nomeMes(sel)} de ${anoMes(sel)}`);
   $("vazio").classList.toggle("hidden", has);
   $("conteudo").classList.toggle("hidden", !has);
   if (has) renderMes(withTaxa(rows, sel));
@@ -470,7 +492,7 @@ function renderProg() {
   $("dProg").textContent = `${lista.length} lançamentos previstos`;
   $("progBody").innerHTML = lista.map(r => `
     <tr class="border-t border-areia">
-      <td class="py-2 px-3 whitespace-nowrap">${esc(r.label || (r.mes == null ? "Sem data definida" : MESES[r.mes] + " / 2026"))}</td>
+      <td class="py-2 px-3 whitespace-nowrap">${esc(r.label || (r.mes == null ? "Sem data definida" : rotulo(r.mes).replace(" ", " / ")))}</td>
       <td class="py-2 px-3"><span class="chip">${esc(r.cat)}</span></td>
       <td class="py-2 px-3">${esc(r.desc)}</td>
       <td class="py-2 px-3 text-right tabular-nums text-ent">${money(r.valor)}</td>
@@ -485,7 +507,7 @@ function atualizarExport() {
   const ent = sum(rows.filter(r => r.cat !== TAXA_CAT), "ent"), sai = sum(rows,"sai");
   const com = comissaoMes(sel);
   const prog = PROG.reduce((a,r) => a + r.valor, 0);
-  const titulo = `Prestação de contas — Casa Riviera Santa Cristina 13 — ${MESES[sel]} de 2026`;
+  const titulo = `Prestação de contas — Casa Riviera Santa Cristina 13 — ${nomeMes(sel)} de ${anoMes(sel)}`;
   const txt = `${titulo}\n\nEntradas recebidas: ${money(ent)}\nSaídas / despesas (incl. comissão): ${money(sai)}\nComissão HS Visual (6%): ${money(com)}\nRepasse ao proprietário: ${money(ent - sai)}\nSaldo programado futuro (a receber): ${money(prog)}`;
   $("linkWa").href = `https://wa.me/?text=${encodeURIComponent(txt)}`;
   $("linkMail").href = `mailto:?subject=${encodeURIComponent(titulo)}&body=${encodeURIComponent(txt)}`;
@@ -504,33 +526,37 @@ function withTaxa(rows, idx) {
   const base = rows.filter(r => r.cat !== TAXA_CAT);
   const v = comissaoMes(idx);
   if (!v) return base;
-  return [...base, { d: new Date(2026, idx + 1, 0), mes: idx, cat: TAXA_CAT,
+  return [...base, { d: new Date(ANO0, idx + 1, 0), mes: idx, cat: TAXA_CAT,
     desc: `Comissão de administração (6% do faturamento) — ${TAXA_RESP}`, ent: 0, sai: v }];
 }
 function renderCom() {
   let te = 0, tv = 0;
-  $("comBody").innerHTML = MESES.map((m, i) => {
+  const hj = new Date(), cur = (hj.getFullYear() - ANO0) * 12 + hj.getMonth();
+  let ult = Math.max(11, Math.min(cur, NM - 1));
+  dados.forEach((r, i) => { if (r.length) ult = Math.max(ult, i); });
+  $("comBody").innerHTML = Array.from({length: ult + 1}, (_, i) => nomeMes(i) + " / " + anoMes(i)).map((m, i) => {
     const e = sum(dados[i].filter(r => r.cat !== TAXA_CAT), "ent");
     const v = comissaoMes(i);
     te += e; tv += v;
-    if (!e) return `<tr class="border-t border-areia text-escuro/50"><td class="py-2 px-3">${m} / 2026</td><td class="py-2 px-3 text-right">—</td><td class="py-2 px-3 text-right">—</td></tr>`;
-    return `<tr class="border-t border-areia"><td class="py-2 px-3">${m} / 2026</td>
+    if (!e) return `<tr class="border-t border-areia text-escuro/50"><td class="py-2 px-3">${m}</td><td class="py-2 px-3 text-right">—</td><td class="py-2 px-3 text-right">—</td></tr>`;
+    return `<tr class="border-t border-areia"><td class="py-2 px-3">${m}</td>
       <td class="py-2 px-3 text-right tabular-nums text-ent">${money(e)}</td>
       <td class="py-2 px-3 text-right tabular-nums font-semibold text-sai">${money(v)}</td></tr>`;
   }).join("");
   $("comFoot").innerHTML = `<tr class="border-t-2 border-petroleo">
-    <td class="py-2 px-3">Total acumulado no ano</td>
+    <td class="py-2 px-3">Total acumulado</td>
     <td class="py-2 px-3 text-right tabular-nums text-ent">${money(te)}</td>
     <td class="py-2 px-3 text-right tabular-nums text-sai">${money(tv)}</td></tr>`;
 }
 
 function renderAcum() {
-  const hoje = new Date();
-  const ate = hoje.getFullYear() === 2026 ? hoje.getMonth() : 11;
+  const hoje = new Date(); hoje.setHours(23, 59, 59, 999);
+  const cur = Math.min((hoje.getFullYear() - ANO0) * 12 + hoje.getMonth(), NM - 1);
   let e = 0, s = 0;
-  for (let i = 0; i <= ate; i++) {
-    e += sum(dados[i].filter(r => r.cat !== TAXA_CAT), "ent");
-    s += sum(withTaxa(dados[i], i), "sai");
+  for (let i = 0; i <= cur; i++) {
+    const rows = dados[i].filter(r => r.cat !== TAXA_CAT && !(r.d && r.d > hoje));   // data futura não entra no saldo de hoje
+    const em = sum(rows, "ent");
+    e += em; s += sum(rows, "sai") + Math.round(em * TAXA_PCT * 100) / 100;
   }
   e = Math.round(e * 100) / 100; s = Math.round(s * 100) / 100;
   const saldo = Math.round((e - s) * 100) / 100;
@@ -542,17 +568,17 @@ function renderAcum() {
 
 // ---------- Inicialização ----------
 function init() {
-  $("mes").innerHTML = MESES.map((m,i) => `<option value="${i}">${m} 2026</option>`).join("");
+  $("mes").innerHTML = Array.from({length: NM}, (_, i) => `<option value="${i}">${rotulo(i)}</option>`).join("");
   $("fCat").innerHTML = `<option value="">Todas as categorias</option>` + CATS.map(c => `<option>${esc(c)}</option>`).join("");
   $("mes").onchange = e => { sel = +e.target.value; render(); };
   $("prev").onclick = () => { sel = Math.max(0, sel-1); render(); };
-  $("next").onclick = () => { sel = Math.min(11, sel+1); render(); };
+  $("next").onclick = () => { sel = Math.min(NM - 1, sel + 1); render(); };
   $("fTipo").onchange = $("fCat").onchange = () => render();
   $("btnRef").onclick = carregarAPI;
   $("fileIn").onchange = e => importar([...e.target.files]);
   $("btnPdf").onclick = () => window.print();
 
-  sel = 9; // mês corrente (Outubro)
+  { const hj = new Date(); sel = Math.max(0, Math.min(NM - 1, (hj.getFullYear() - ANO0) * 12 + hj.getMonth())); }   // abre sempre no mês atual
   st("Dados do extrato oficial do Airbnb e da planilha de controle. Use “Atualizar dados” ou “Importar CSV” para novas leituras.");
   render();
 }
